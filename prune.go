@@ -76,13 +76,6 @@ func findCovered(lines []line) map[int]bool {
 		rules = append(rules, r)
 	}
 
-	if all := first[ruleKey{host: hostKey{name: "*"}}]; all != nil {
-		for _, r := range rules {
-			removed[r.line] = r != all
-		}
-		return removed
-	}
-
 	groups := map[hostKey]*pruneGroup{}
 	for _, r := range rules {
 		g := groups[r.host]
@@ -130,27 +123,10 @@ func (g *pruneGroup) covers(host hostKey, r *pruneRule, removed map[int]bool) bo
 
 // coveredBy returns the hosts that cover all names that h does, including h.
 func (h hostKey) coveredBy() []hostKey {
-	hosts := []hostKey{{name: "*"}}
-	if h.name == "*" {
-		return hosts
+	if h.port == "" {
+		return []hostKey{h}
 	}
-	add := func(name string, subOnly bool) {
-		hosts = append(hosts, hostKey{name: name, subOnly: subOnly})
-		if h.port != "" {
-			hosts = append(hosts, hostKey{name: name, port: h.port, subOnly: subOnly})
-		}
-	}
-	add(h.name, false)
-	if h.subOnly {
-		add(h.name, true)
-	}
-	for i := range len(h.name) {
-		if h.name[i] == '.' {
-			add(h.name[i+1:], false)
-			add(h.name[i+1:], true)
-		}
-	}
-	return hosts
+	return []hostKey{h, {name: h.name}}
 }
 
 // pathPattern is a parsed path pattern.

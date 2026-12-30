@@ -26,11 +26,8 @@ func TestMatch(t *testing.T) {
 		{"docker.io/**/nginx", "docker.io/a/b/nginx", true},
 		{"docker.io", "docker.io", true},
 		{"docker.io", "docker.io/a", false},
-		// A plain host covers its subdomains, a dotted one only those.
-		{"docker.io/**", "sub.docker.io/a", true},
+		{"docker.io/**", "sub.docker.io/a", false},
 		{"docker.io/**", "notdocker.io/a", false},
-		{"*.docker.io/**", "sub.docker.io/a", true},
-		{"*.docker.io/**", "docker.io/a", false},
 		{"localhost:5000/**", "localhost:5000/a", true},
 		{"localhost:5000/**", "localhost:5001/a", false},
 		{"127.0.0.1/**", "127.0.0.1/a", true},
@@ -41,9 +38,6 @@ func TestMatch(t *testing.T) {
 		{"docker.io/**", "docker.io:443/a", true},
 		{"docker.io:443/**", "docker.io/a", false},
 		{"xn--bcher-kva.io/**", "XN--bcher-kva.io/a", true},
-		{"*/**/nginx", "example.com/a/b/nginx", true},
-		{"*/**/nginx", "example.com/a/b/nginx2", false},
-		{"*", "example.com/a", true},
 	}
 	for _, tt := range tests {
 		l, err := Parse([]byte(tt.rule + " # comment"))
@@ -92,6 +86,11 @@ func TestInvalidRules(t *testing.T) {
 		"2001:db8::/32",
 		"/x",
 		":80/x",
+		"*/x",
+		"*/library/**",
+		"*.a.io/x",
+		".a.io/x",
+		"*",
 		"*./x",
 		"./x",
 		"*:80/x",
