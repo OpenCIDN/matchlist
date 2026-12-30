@@ -27,7 +27,7 @@ func run(args []string, stdin io.Reader, stdout, stderr io.Writer) int {
 	}
 	write := flags.Bool("w", false, "write the result to the file instead of printing it")
 	list := flags.Bool("l", false, "list the files that are not formatted instead, and exit with 1 if there are any")
-	prune := flags.Bool("prune", false, "also remove rules that another rule covers")
+	prune := flags.Bool("prune", false, "also remove rules that another rule covers, and print them to the standard error")
 	if err := flags.Parse(args); err == flag.ErrHelp {
 		return 0
 	} else if err != nil {
@@ -69,6 +69,9 @@ func process(name string, data []byte, write, list, prune bool, stdout, stderr i
 		return 1
 	}
 	if prune {
+		for _, r := range l.Redundant() {
+			fmt.Fprintf(stderr, "%s: %v\n", name, r)
+		}
 		l = l.Prune()
 	}
 	out := l.Format()

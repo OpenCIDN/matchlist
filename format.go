@@ -21,6 +21,7 @@ func Format(data []byte) ([]byte, error) {
 //   - Consecutive rules are sorted, and repeated ones are merged unless
 //     their comments differ. Blank lines and comment lines are never moved,
 //     and rules are never moved across them.
+//   - Hosts are in lower case, as they match in any case.
 //   - Comments are kept, with a space on both sides of the '#'.
 //   - Repeated blank lines are merged, and those at the start and end removed.
 //   - Lines end with "\n".
@@ -62,7 +63,7 @@ func (l *List) Format() []byte {
 func formatRules(lines []line) []line {
 	sorted := make([]line, 0, len(lines))
 	for _, l := range lines {
-		sorted = append(sorted, line{rule: l.rule, comment: formatComment(l.comment)})
+		sorted = append(sorted, line{rule: formatRule(l.rule), comment: formatComment(l.comment)})
 	}
 	slices.SortFunc(sorted, func(a, b line) int {
 		return cmp.Or(cmp.Compare(a.rule, b.rule), cmp.Compare(a.comment, b.comment))
@@ -78,6 +79,12 @@ func formatRules(lines []line) []line {
 		out = append(out, l)
 	}
 	return out
+}
+
+// formatRule converts the host to lower case, but not the path.
+func formatRule(s string) string {
+	host, path, _ := strings.Cut(s, "/")
+	return strings.ToLower(host) + "/" + path
 }
 
 // formatComment adds a space after the '#', except in "#" and rulers such as "####".

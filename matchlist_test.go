@@ -166,6 +166,7 @@ func TestFormat(t *testing.T) {
 		{"sort within groups", "# one\nd.io/x\nc.io/x\n# two\nb.io/x\na.io/x\n\n0.io/x",
 			"# one\nc.io/x\nd.io/x\n# two\na.io/x\nb.io/x\n\n0.io/x\n"},
 		{"repeats", "a.io/x # c\na.io/x\na.io/x #c\nb.io/x\nb.io/x", "a.io/x # c\nb.io/x\n"},
+		{"host case", "Docker.IO:80/A # c\ndocker.io:80/A\ndocker.io:80/a", "docker.io:80/A # c\ndocker.io:80/a\n"},
 		{"repeats in other groups", "a.io/x\n# two\na.io/x\n\na.io/x", "a.io/x\n# two\na.io/x\n\na.io/x\n"},
 		{"repeats with other comments", "a.io/x # 2\na.io/x # 1", "a.io/x # 1\na.io/x # 2\n"},
 	}
@@ -183,7 +184,7 @@ func TestFormat(t *testing.T) {
 }
 
 func FuzzFormat(f *testing.F) {
-	f.Add([]byte("#h\n\nb.io/** # x\na.io/x\na.io/x #y\r\n"))
+	f.Add([]byte("#h\n\nB.io/** # x\na.io/x\na.io/x #y\r\n"))
 	f.Fuzz(func(t *testing.T, data []byte) {
 		before, err := Parse(data)
 		if err != nil {
@@ -199,6 +200,9 @@ func FuzzFormat(f *testing.F) {
 		}
 		set := func(l *List) []string {
 			r := l.Rules()
+			for i := range r {
+				r[i] = formatRule(r[i])
+			}
 			slices.Sort(r)
 			return slices.Compact(r)
 		}

@@ -21,9 +21,9 @@ func TestRun(t *testing.T) {
 		file            string // the content afterwards
 	}{
 		{"print", "", messy, 0, formatted, "", messy},
-		{"prune", "-prune", messy, 0, pruned, "", messy},
+		{"prune", "-prune", messy, 0, pruned, "FILE: line 3: rule \"a.io/x\" is covered by \"a.io/**\" on line 2\n", messy},
 		{"write", "-w", messy, 0, "", "", formatted},
-		{"write pruned", "-w -prune", messy, 0, "", "", pruned},
+		{"write pruned", "-w -prune", messy, 0, "", "FILE: line 3: rule \"a.io/x\" is covered by \"a.io/**\" on line 2\n", pruned},
 		{"list", "-l", messy, 1, "FILE\n", "", messy},
 		{"list formatted", "-l", formatted, 0, "", "", formatted},
 		{"list and write", "-l -w", messy, 1, "FILE\n", "", formatted},
