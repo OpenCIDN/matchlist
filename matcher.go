@@ -25,29 +25,29 @@ func parseHost(host string) hostKey {
 func newMatcher(rules []string) matcher {
 	m := matcher{}
 	for _, rule := range rules {
-		host, path, hasPath := strings.Cut(rule, "/")
+		host, path, _ := strings.Cut(rule, "/")
 		key := parseHost(host)
 		paths := m[key]
 		if paths == nil {
 			paths = &pathSet{}
 			m[key] = paths
 		}
-		paths.add(path, hasPath)
+		paths.add(path)
 	}
 	return m
 }
 
 func (m matcher) match(name string) bool {
-	host, path, hasPath := strings.Cut(name, "/")
+	host, path, _ := strings.Cut(name, "/")
 	key := parseHost(host)
-	if paths := m[key]; paths != nil && paths.match(path, hasPath) {
+	if paths := m[key]; paths != nil && paths.match(path) {
 		return true
 	}
 	if key.port == "" {
 		return false
 	}
 	paths := m[hostKey{name: key.name}]
-	return paths != nil && paths.match(path, hasPath)
+	return paths != nil && paths.match(path)
 }
 
 // splitPort splits a host into its name and its port, which is empty if there is none.

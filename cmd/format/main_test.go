@@ -56,7 +56,7 @@ func TestRun(t *testing.T) {
 
 func TestRunStdin(t *testing.T) {
 	var stdout, stderr strings.Builder
-	if code := run(nil, strings.NewReader("b.io\na.io"), &stdout, &stderr); code != 0 || stdout.String() != "a.io\nb.io\n" {
+	if code := run(nil, strings.NewReader("b.io/x\na.io/x"), &stdout, &stderr); code != 0 || stdout.String() != "a.io/x\nb.io/x\n" {
 		t.Errorf("exit code %d, stdout %q, stderr %q", code, stdout.String(), stderr.String())
 	}
 	if code := run([]string{"-w"}, strings.NewReader(""), &stdout, &stderr); code != 2 {

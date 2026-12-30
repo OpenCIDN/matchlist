@@ -7,7 +7,6 @@ import (
 
 // pathSet is an index of the paths of the rules of a host.
 type pathSet struct {
-	noPath   bool // there is a rule without a path
 	exact    map[string]struct{}
 	patterns *pathNode
 }
@@ -28,11 +27,7 @@ type pathNode struct {
 	rest prefixMap[*suffixSet]
 }
 
-func (s *pathSet) add(path string, hasPath bool) {
-	if !hasPath {
-		s.noPath = true
-		return
-	}
+func (s *pathSet) add(path string) {
 	if !strings.Contains(path, "*") {
 		if s.exact == nil {
 			s.exact = map[string]struct{}{}
@@ -46,10 +41,7 @@ func (s *pathSet) add(path string, hasPath bool) {
 	s.patterns.add(path)
 }
 
-func (s *pathSet) match(path string, hasPath bool) bool {
-	if !hasPath {
-		return s.noPath
-	}
+func (s *pathSet) match(path string) bool {
 	if _, ok := s.exact[path]; ok {
 		return true
 	}

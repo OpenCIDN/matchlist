@@ -28,7 +28,6 @@ type pruneRule struct {
 	line    int
 	host    hostKey
 	path    string
-	hasPath bool
 	pattern pathPattern // only if isPattern
 }
 
@@ -47,9 +46,8 @@ func findCovered(lines []line) map[int]bool {
 	removed := map[int]bool{}
 
 	type ruleKey struct {
-		host    hostKey
-		path    string
-		hasPath bool
+		host hostKey
+		path string
 	}
 	first := map[ruleKey]*pruneRule{}
 	var rules []*pruneRule
@@ -57,8 +55,8 @@ func findCovered(lines []line) map[int]bool {
 		if line.rule == "" {
 			continue
 		}
-		host, path, hasPath := strings.Cut(line.rule, "/")
-		key := ruleKey{host: parseHost(host), path: path, hasPath: hasPath}
+		host, path, _ := strings.Cut(line.rule, "/")
+		key := ruleKey{host: parseHost(host), path: path}
 		if r := first[key]; r != nil {
 			if lines[r.line].comment == "" && line.comment != "" {
 				removed[r.line] = true
@@ -68,7 +66,7 @@ func findCovered(lines []line) map[int]bool {
 			}
 			continue
 		}
-		r := &pruneRule{line: i, host: key.host, path: path, hasPath: hasPath}
+		r := &pruneRule{line: i, host: key.host, path: path}
 		if r.isPattern() {
 			r.pattern = parsePattern(path)
 		}
@@ -83,7 +81,7 @@ func findCovered(lines []line) map[int]bool {
 			g = &pruneGroup{}
 			groups[r.host] = g
 		}
-		g.paths.add(r.path, r.hasPath)
+		g.paths.add(r.path)
 		if r.isPattern() {
 			g.patterns = append(g.patterns, r)
 		}
@@ -115,10 +113,10 @@ func (g *pruneGroup) covers(host hostKey, r *pruneRule, removed map[int]bool) bo
 		return false
 	}
 	if host != r.host {
-		return g.paths.match(r.path, r.hasPath)
+		return g.paths.match(r.path)
 	}
 	// Repeats are gone, so only a pattern can cover a path on the same host.
-	return r.hasPath && g.paths.patterns != nil && g.paths.patterns.match(r.path, 0)
+	return g.paths.patterns != nil && g.paths.patterns.match(r.path, 0)
 }
 
 // coveredBy returns the hosts that cover all names that h does, including h.

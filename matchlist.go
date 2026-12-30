@@ -144,6 +144,13 @@ func checkRule(rule string) string {
 		return "a host must not start with '.'"
 	}
 
+	if path == "" {
+		return fmt.Sprintf("has no path, use %q to match all of the host", host+"/**")
+	}
+	if strings.Contains("/"+path+"/", "//") {
+		return "has an empty path segment, remove the extra '/'"
+	}
+
 	before, after, found := strings.Cut(path, "**")
 	if found && strings.Contains(after, "*") {
 		return "'*' is not supported after \"**\""
