@@ -18,43 +18,36 @@ func TestMatchMany(t *testing.T) {
 		"a.io/x/a**/t",
 		"a.io:80/port/**",
 		"a.io:81/port/one",
-		"*.a.io/sub/**",
 		"b.a.io/b",
-		"*/any",
 		"c.io",
 	})
 	if err != nil {
 		t.Fatal(err)
 	}
 	for name, want := range map[string]bool{
-		"a.io/x/y":           true,
-		"a.io/x/y/z":         true,
-		"a.io/x/q/z":         true,
-		"a.io/x/q/q":         false,
-		"a.io/x/w":           true,
-		"a.io/x2/w":          true,
-		"a.io/y/w":           false,
-		"a.io/x/abc":         true,
-		"a.io/x/ab":          false,
-		"a.io/x/a/b/c/t":     true,
-		"a.io/x/b/c/t":       false,
-		"a.io:80/port/one":   true,
-		"a.io:80/port/two":   true,
-		"a.io:81/port/one":   true,
-		"a.io:81/port/two":   false,
-		"a.io/port/one":      false,
-		"a.io/sub/x":         false,
-		"c.b.a.io/sub/x":     true,
-		"c.b.a.io/b":         true,
-		"c.a.io/b":           false,
-		"c.b.a.io:80/port/x": true,
-		"other.io/any":       true,
-		"other.io:80/any":    true,
-		"other.io/any/x":     false,
-		"c.io":               true,
-		"c.io/x":             false,
-		"other.io":           false,
-		"":                   false,
+		"a.io/x/y":         true,
+		"a.io/x/y/z":       true,
+		"a.io/x/q/z":       true,
+		"a.io/x/q/q":       false,
+		"a.io/x/w":         true,
+		"a.io/x2/w":        true,
+		"a.io/y/w":         false,
+		"a.io/x/abc":       true,
+		"a.io/x/ab":        false,
+		"a.io/x/a/b/c/t":   true,
+		"a.io/x/b/c/t":     false,
+		"a.io:80/port/one": true,
+		"a.io:80/port/two": true,
+		"a.io:81/port/one": true,
+		"a.io:81/port/two": false,
+		"a.io/port/one":    false,
+		"b.a.io/x/y":       false,
+		"b.a.io/b":         true,
+		"c.a.io/b":         false,
+		"c.io":             true,
+		"c.io/x":           false,
+		"other.io":         false,
+		"":                 false,
 	} {
 		if got := l.Match(name); got != want {
 			t.Errorf("Match(%q) = %v, want %v", name, got, want)
@@ -106,7 +99,7 @@ func TestHugeName(t *testing.T) {
 }
 
 func benchRules(n int) []string {
-	rules := []string{"registry.k8s.io/**", "*/**/blocked", "docker.io/*/nginx"}
+	rules := []string{"registry.k8s.io/**", "docker.io/*/nginx"}
 	for i := range n {
 		rules = append(rules, fmt.Sprintf("docker.io/org%d/image%d", i%100, i), fmt.Sprintf("host%d.io/org/*", i))
 	}

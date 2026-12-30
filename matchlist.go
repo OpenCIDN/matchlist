@@ -19,7 +19,7 @@ import (
 // The time of a Match then doesn't grow with the number of rules.
 type List struct {
 	lines   []line
-	matcher *matcher
+	matcher matcher
 }
 
 // line is a line of a list file. A line with neither a rule nor a comment is blank.
@@ -134,18 +134,14 @@ func checkRule(rule string) string {
 	if _, _, err := net.ParseCIDR(host + "/" + bits); err == nil {
 		return "CIDR is not supported"
 	}
-	if host != "*" {
-		name := host
-		if h, _, err := net.SplitHostPort(host); err == nil {
-			name = h
-		}
-		name = strings.TrimPrefix(strings.TrimPrefix(name, "*"), ".")
-		if name == "" && !strings.HasPrefix(host, "*:") {
-			return "has no host"
-		}
-		if strings.Contains(host, "*") && (!strings.HasPrefix(host, "*.") || strings.Contains(name, "*")) {
-			return "'*' in a host must be the whole host or a leading \"*.\""
-		}
+	name, _ := splitPort(host)
+	switch {
+	case name == "":
+		return "has no host"
+	case strings.Contains(name, "*"):
+		return "'*' in a host is not supported"
+	case name[0] == '.':
+		return "a host must not start with '.'"
 	}
 
 	before, after, found := strings.Cut(path, "**")

@@ -14,11 +14,8 @@ func TestPrune(t *testing.T) {
 		{"star in the middle", "a.io/*/y\na.io/x/y\na.io/x*/y\na.io/x/z", "a.io/*/y\na.io/x/z\n"},
 		{"star needs a character", "a.io/ab*\na.io/ab\na.io/abc", "a.io/ab*\na.io/ab\n"},
 		{"suffix", "a.io/**/e\na.io/x/y/e\na.io/x/**/e\na.io/*/e\na.io/x/*", "a.io/**/e\na.io/x/*\n"},
-		{"any host", "*/**/e\na.io/x/e\nb.io/x/**/y/e\nb.io/x/f", "*/**/e\nb.io/x/f\n"},
-		{"subdomain", "a.io/**\nb.a.io/x\n*.a.io/x/*\nxa.io/x", "a.io/**\nxa.io/x\n"},
-		{"only subdomains", "*.a.io/**\na.io/x\nb.a.io/x", "*.a.io/**\na.io/x\n"},
+		{"subdomain", "a.io/**\nb.a.io/x\nA.io/y", "a.io/**\nb.a.io/x\n"},
 		{"port", "a.io/**\na.io:80/x\nb.io:80/**\nb.io/x\nb.io:81/x\nb.io:80/y", "a.io/**\nb.io:80/**\nb.io/x\n"},
-		{"everything", "a.io/x\n* # all\nb.io\n*/**", "* # all\n"},
 		{"repeat keeps a comment", "a.io/x\na.io/x # c\na.io/x # d\nA.io/x", "a.io/x # c\n"},
 		{"comments", "# one\na.io/** # c\n\n# two\na.io/x # gone\nb.io/x # d", "# one\na.io/** # c\n\n# two\nb.io/x # d\n"},
 		{"cover each other", "a.io/**\na.io/**\na.io/x**", "a.io/**\n"},
@@ -43,7 +40,7 @@ func TestPrune(t *testing.T) {
 // randomRule returns a rule from few parts, so that rules often cover each other.
 func randomRule(r *rand.Rand) string {
 	pick := func(s ...string) string { return s[r.IntN(len(s))] }
-	rule := pick("*", "a.io", "b.a.io", "*.a.io", "*.b.a.io", "io", "a.io:80", "*.a.io:80", "b.a.io:80")
+	rule := pick("a.io", "A.io", "b.a.io", "a.io:80", "b.a.io:80")
 	for range r.IntN(4) {
 		rule += "/" + pick("a", "b", "ab", "", "*", "a*", "ab*", "**", "a**", "**/a", "**/a/b")
 	}
@@ -53,7 +50,7 @@ func randomRule(r *rand.Rand) string {
 func TestPruneMatchesTheSame(t *testing.T) {
 	// All names of up to 4 segments.
 	var names []string
-	for _, host := range []string{"io", "a.io", "b.a.io", "c.b.a.io", "a.io:80", "b.a.io:80", "x.y", "a.io:81"} {
+	for _, host := range []string{"io", "a.io", "b.a.io", "a.io:80", "b.a.io:80", "a.io:81"} {
 		level := []string{host}
 		for range 4 {
 			names = append(names, level...)

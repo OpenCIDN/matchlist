@@ -7,11 +7,10 @@ A lock-free Go library to match, format and prune allowlist and blocklist files.
 docker.io/library/nginx # exact
 docker.io/library/*     # one level
 registry.k8s.io/**      # all levels
-*/library/**            # any host
 ```
 
 A `*` or `**` must end its path segment, so `a-*` is valid and `*-a` is not.
-A host also covers its subdomains, while `*.example.com` covers only those.
+A host matches only itself, not its subdomains, and can't have a `*`.
 
 ```go
 list, err := matchlist.Parse(data) // load once, reports invalid rules by line
