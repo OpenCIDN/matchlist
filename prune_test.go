@@ -18,6 +18,10 @@ func TestPrune(t *testing.T) {
 		{"port", "a.io/**\na.io:80/x\nb.io:80/**\nb.io/x\nb.io:81/x\nb.io:80/y", "a.io/**\nb.io:80/**\nb.io/x\n"},
 		{"repeat keeps a comment", "a.io/x\na.io/x # c\na.io/x # d\nA.io/x", "a.io/x # c\n"},
 		{"comments", "# one\na.io/** # c\n\n# two\na.io/x # gone\nb.io/x # d", "# one\na.io/** # c\n\n# two\nb.io/x # d\n"},
+		{"covered by a later group", "# one\na.io/x # gone\nb.io/x\n\n# two\na.io/**", "# one\nb.io/x\n\n# two\na.io/**\n"},
+		{"repeat in a later group", "# one\na.io/x\nb.io/x\n# two\na.io/x\nc.io/x", "# one\na.io/x\nb.io/x\n# two\nc.io/x\n"},
+		{"repeat with a comment in a later group", "# one\na.io/x\nb.io/x\n# two\na.io/x # c", "# one\nb.io/x\n# two\na.io/x # c\n"},
+		{"group without rules left", "# one\na.io/x\n\n# two\na.io/**", "# one\n\n# two\na.io/**\n"},
 		{"cover each other", "a.io/**\na.io/**\na.io/x**", "a.io/**\n"},
 	}
 	for _, tt := range tests {
