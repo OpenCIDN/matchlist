@@ -24,8 +24,6 @@ func TestMatch(t *testing.T) {
 		{"docker.io/**", "quay.io/a", false},
 		{"docker.io/**", "Docker.IO/a", true},
 		{"docker.io/**/nginx", "docker.io/a/b/nginx", true},
-		{"docker.io", "docker.io", true},
-		{"docker.io", "docker.io/a", false},
 		{"docker.io/**", "sub.docker.io/a", false},
 		{"docker.io/**", "notdocker.io/a", false},
 		{"localhost:5000/**", "localhost:5000/a", true},
@@ -86,6 +84,15 @@ func TestInvalidRules(t *testing.T) {
 		"2001:db8::/32",
 		"/x",
 		":80/x",
+		"a.io",
+		"a.io:80",
+		"a.io/",
+		"a.io//",
+		"a.io//x",
+		"a.io/x/",
+		"a.io/x//y",
+		"a.io/**/",
+		"a.io/**//x",
 		"*/x",
 		"*/library/**",
 		"*.a.io/x",
@@ -120,7 +127,12 @@ func TestInvalidRules(t *testing.T) {
 		}
 	}
 
-	_, err := Parse([]byte("/x\na.io/x\n/y"))
+	_, err := New([]string{"a.io:80"})
+	if err == nil || !strings.Contains(err.Error(), `use "a.io:80/**"`) {
+		t.Errorf("error = %v, want one with the right rule", err)
+	}
+
+	_, err = Parse([]byte("/x\na.io/x\n/y"))
 	if err == nil || !strings.Contains(err.Error(), "line 1:") || !strings.Contains(err.Error(), "line 3:") {
 		t.Errorf("error = %v, want both lines", err)
 	}

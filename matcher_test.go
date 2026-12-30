@@ -19,7 +19,6 @@ func TestMatchMany(t *testing.T) {
 		"a.io:80/port/**",
 		"a.io:81/port/one",
 		"b.a.io/b",
-		"c.io",
 	})
 	if err != nil {
 		t.Fatal(err)
@@ -44,8 +43,9 @@ func TestMatchMany(t *testing.T) {
 		"b.a.io/x/y":       false,
 		"b.a.io/b":         true,
 		"c.a.io/b":         false,
-		"c.io":             true,
-		"c.io/x":           false,
+		"a.io":             false,
+		"a.io:80":          false,
+		"a.io:80/port/":    false,
 		"other.io":         false,
 		"":                 false,
 	} {

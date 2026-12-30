@@ -23,110 +23,69 @@ func (l *List) Prune() *List {
 	return p
 }
 
-// pruneRule is a rule that is not a repeat.
-type pruneRule struct {
-	line    int
-	host    hostKey
-	path    string
-	hasPath bool
-	pattern pathPattern // only if isPattern
-}
-
-func (r *pruneRule) isPattern() bool {
-	return strings.Contains(r.path, "*")
-}
-
-// pruneGroup has the rules with the same host.
-type pruneGroup struct {
-	paths    pathSet
-	patterns []*pruneRule
-}
-
 // findCovered returns the indexes of the lines with a rule that another covers.
 func findCovered(lines []line) map[int]bool {
 	removed := map[int]bool{}
 
-	type ruleKey struct {
-		host    hostKey
-		path    string
-		hasPath bool
+	type pruneRule struct {
+		host hostKey
+		path string
 	}
-	first := map[ruleKey]*pruneRule{}
-	var rules []*pruneRule
+	kept := map[pruneRule]int{} // the line of each rule without its repeats
+	var rules []pruneRule
+	var texts []string
 	for i, line := range lines {
 		if line.rule == "" {
 			continue
 		}
-		host, path, hasPath := strings.Cut(line.rule, "/")
-		key := ruleKey{host: parseHost(host), path: path, hasPath: hasPath}
-		if r := first[key]; r != nil {
-			if lines[r.line].comment == "" && line.comment != "" {
-				removed[r.line] = true
-				r.line = i
-			} else {
-				removed[i] = true
-			}
-			continue
-		}
-		r := &pruneRule{line: i, host: key.host, path: path, hasPath: hasPath}
-		if r.isPattern() {
-			r.pattern = parsePattern(path)
-		}
-		first[key] = r
-		rules = append(rules, r)
-	}
-
-	groups := map[hostKey]*pruneGroup{}
-	for _, r := range rules {
-		g := groups[r.host]
-		if g == nil {
-			g = &pruneGroup{}
-			groups[r.host] = g
-		}
-		g.paths.add(r.path, r.hasPath)
-		if r.isPattern() {
-			g.patterns = append(g.patterns, r)
+		host, path, _ := strings.Cut(line.rule, "/")
+		r := pruneRule{host: parseHost(host), path: path}
+		if first, ok := kept[r]; !ok {
+			kept[r] = i
+			rules = append(rules, r)
+			texts = append(texts, line.rule)
+		} else if lines[first].comment == "" && line.comment != "" {
+			removed[first] = true
+			kept[r] = i
+		} else {
+			removed[i] = true
 		}
 	}
 
 	// Going backwards keeps the first of rules that cover each other.
+	index := newMatcher(texts)
 	for i := len(rules) - 1; i >= 0; i-- {
 		r := rules[i]
-		for _, host := range r.host.coveredBy() {
-			if g := groups[host]; g != nil && g.covers(host, r, removed) {
-				removed[r.line] = true
-				break
+		// A host without a port covers the same host with one.
+		anyPort := index[hostKey{name: r.host.name}]
+		covered := r.host.port != "" && anyPort != nil && anyPort.covers(r.path)
+
+		if patterns := index[r.host].patterns; !covered && patterns != nil {
+			if strings.Contains(r.path, "*") {
+				// A rule must not cover itself. A removed one stays out,
+				// so that one of the rules that cover each other is left.
+				patterns.remove(r.path)
+				covered = patterns.covers(parsePattern(r.path), 0)
+				if !covered {
+					patterns.add(r.path)
+				}
+			} else {
+				covered = patterns.match(r.path, 0)
 			}
+		}
+		if covered {
+			removed[kept[r]] = true
 		}
 	}
 	return removed
 }
 
-// covers reports whether a rule of g other than r covers r, given that host,
-// the host of g, covers the host of r.
-func (g *pruneGroup) covers(host hostKey, r *pruneRule, removed map[int]bool) bool {
-	if r.isPattern() {
-		for _, p := range g.patterns {
-			// Skipping removed rules makes sure that one of those that cover each other is left.
-			if p != r && !removed[p.line] && p.pattern.covers(r.pattern) {
-				return true
-			}
-		}
-		return false
+// covers reports whether a path in s matches every path that path, which can be a pattern, does.
+func (s *pathSet) covers(path string) bool {
+	if !strings.Contains(path, "*") {
+		return s.match(path)
 	}
-	if host != r.host {
-		return g.paths.match(r.path, r.hasPath)
-	}
-	// Repeats are gone, so only a pattern can cover a path on the same host.
-	return r.hasPath && g.paths.patterns != nil && g.paths.patterns.match(r.path, 0)
-}
-
-// coveredBy returns the hosts that cover all names that h does, including h.
-func (h hostKey) coveredBy() []hostKey {
-	if h.port == "" {
-		return []hostKey{h}
-	}
-	return []hostKey{h, {name: h.name}}
+	return s.patterns != nil && s.patterns.covers(parsePattern(path), 0)
 }
 
 // pathPattern is a parsed path pattern.
@@ -135,60 +94,77 @@ type pathPattern struct {
 	dirs []string
 	// last is the last segment, or what is between the last '/' and the "**".
 	last string
-	// deep is whether there is a "**", and suffix is what follows it.
-	deep   bool
-	suffix string
+	deep bool // whether there is a "**"
+	// end is what all paths that match end with.
+	end string
 }
 
 func parsePattern(path string) pathPattern {
-	before, suffix, deep := strings.Cut(path, "**")
+	before, _, deep := strings.Cut(path, "**")
 	segments := strings.Split(before, "/")
 	n := len(segments) - 1
-	return pathPattern{dirs: segments[:n], last: segments[n], deep: deep, suffix: suffix}
+	return pathPattern{
+		dirs: segments[:n],
+		last: segments[n],
+		deep: deep,
+		end:  path[strings.LastIndexByte(path, '*')+1:],
+	}
 }
 
-// covers reports whether p matches every path that q does.
-// It can miss some if q has a "**" where p still has segments.
-func (p pathPattern) covers(q pathPattern) bool {
-	if len(p.dirs) > len(q.dirs) {
-		return false
+// covers reports whether a pattern under n matches every path that q does,
+// from the segment of q at depth. It follows match, with a segment of q that
+// can end with a '*' in place of one of a path.
+//
+// It can miss some if q has a "**" where a pattern under n still has segments.
+func (n *pathNode) covers(q pathPattern, depth int) bool {
+	segment, isDir := q.last, false
+	if depth < len(q.dirs) {
+		segment, isDir = q.dirs[depth], true
 	}
-	for i, dir := range p.dirs {
-		if !segmentCovers(dir, q.dirs[i]) {
-			return false
+	prefix, wild := strings.CutSuffix(segment, "*")
+
+	// A '*' or "**" at the end of a pattern needs at least one character after the prefix.
+	longest := len(prefix)
+	if !wild && !isDir && !q.deep {
+		longest--
+	}
+	for _, l := range n.rest.lens {
+		if l > longest {
+			break
+		}
+		if suffixes := n.rest.m[prefix[:l]]; suffixes != nil && suffixes.match(q.end) {
+			return true
 		}
 	}
 
-	if !p.deep {
-		if q.deep || len(p.dirs) != len(q.dirs) {
-			return false
+	if isDir {
+		if next := n.next[segment]; next != nil && next.covers(q, depth+1) {
+			return true
 		}
-		// A '*' at the end needs at least one character, unlike one before a '/'.
-		return segmentCovers(p.last, q.last) && p.last != q.last+"*"
-	}
-
-	// What q always ends with has to end with the suffix of p.
-	end := q.suffix
-	if !q.deep {
-		end = strings.Join(append(q.dirs[:len(q.dirs):len(q.dirs)], q.last), "/")
-		end = end[strings.LastIndexByte(end, '*')+1:]
-	}
-	if !strings.HasSuffix(end, p.suffix) {
+		for _, l := range n.nextPrefix.lens {
+			if l > len(prefix) {
+				break
+			}
+			if next := n.nextPrefix.m[prefix[:l]]; next != nil && next.covers(q, depth+1) {
+				return true
+			}
+		}
 		return false
 	}
 
-	// The "**" of p needs at least one character after p.last.
-	if len(p.dirs) < len(q.dirs) {
-		return strings.HasPrefix(strings.TrimSuffix(q.dirs[len(p.dirs)], "*"), p.last)
+	if q.deep {
+		return false
 	}
-	prefix, wild := strings.CutSuffix(q.last, "*")
-	return strings.HasPrefix(prefix, p.last) && (wild || q.deep || prefix != p.last)
-}
-
-// segmentCovers reports whether segment p, which can end with a '*', matches all that q does.
-func segmentCovers(p, q string) bool {
-	if prefix, wild := strings.CutSuffix(p, "*"); wild {
-		return strings.HasPrefix(q, prefix)
+	if _, ok := n.last[segment]; ok {
+		return true
 	}
-	return p == q
+	for _, l := range n.lastPrefix.lens {
+		if l > longest {
+			break
+		}
+		if _, ok := n.lastPrefix.m[prefix[:l]]; ok {
+			return true
+		}
+	}
+	return false
 }
