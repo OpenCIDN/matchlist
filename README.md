@@ -18,6 +18,7 @@ list.Match("docker.io/library/nginx")
 
 list.Format()         // sort and tidy, comments are kept
 list.Prune().Format() // also remove rules that another rule covers
+list.Redundant()      // list those rules, and what covers them
 ```
 
 Or from the command line, with `-w` to write files, `-l` to list unformatted ones and `-prune` to prune:

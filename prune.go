@@ -1,6 +1,9 @@
 package matchlist
 
-import "strings"
+import (
+	"fmt"
+	"strings"
+)
 
 // Prune returns the list without the rules that another rule covers, such as
 // "docker.io/library/*" if there is "docker.io/**". The result matches the same names.
@@ -11,10 +14,10 @@ import "strings"
 // Rules that only several others cover together are kept, as may be a few unusual
 // patterns, such as "a.io/**/x" if there is "a.io/*/**".
 func (l *List) Prune() *List {
-	removed := findCovered(l.lines)
+	covered := findCovered(l.lines)
 	var lines []line
 	for i, line := range l.lines {
-		if !removed[i] {
+		if _, ok := covered[i]; !ok {
 			lines = append(lines, line)
 		}
 	}
@@ -23,9 +26,41 @@ func (l *List) Prune() *List {
 	return p
 }
 
-// findCovered returns the indexes of the lines with a rule that another covers.
-func findCovered(lines []line) map[int]bool {
-	removed := map[int]bool{}
+// Redundant is a rule that another rule covers.
+type Redundant struct {
+	Line int // 1-based, as in SyntaxError
+	Rule string
+	// ByLine and By are the rule that covers it, which is not redundant itself.
+	ByLine int
+	By     string
+}
+
+func (r Redundant) String() string {
+	return fmt.Sprintf("line %d: rule %q is covered by %q on line %d", r.Line, r.Rule, r.By, r.ByLine)
+}
+
+// Redundant returns the rules that Prune removes, in file order.
+func (l *List) Redundant() []Redundant {
+	covered := findCovered(l.lines)
+	var redundant []Redundant
+	for i, line := range l.lines {
+		by, ok := covered[i]
+		if !ok {
+			continue
+		}
+		// The rule may have been covered by one that turned out to be covered too.
+		for next, ok := covered[by]; ok; next, ok = covered[by] {
+			by = next
+		}
+		redundant = append(redundant, Redundant{Line: i + 1, Rule: line.rule, ByLine: by + 1, By: l.lines[by].rule})
+	}
+	return redundant
+}
+
+// findCovered returns the indexes of the lines with a rule that another covers,
+// with the index of the line of the other, which can be covered too.
+func findCovered(lines []line) map[int]int {
+	covered := map[int]int{}
 
 	type pruneRule struct {
 		host hostKey
@@ -45,10 +80,10 @@ func findCovered(lines []line) map[int]bool {
 			rules = append(rules, r)
 			texts = append(texts, line.rule)
 		} else if lines[first].comment == "" && line.comment != "" {
-			removed[first] = true
+			covered[first] = i
 			kept[r] = i
 		} else {
-			removed[i] = true
+			covered[i] = first
 		}
 	}
 
@@ -56,39 +91,40 @@ func findCovered(lines []line) map[int]bool {
 	index := newMatcher(texts)
 	for i := len(rules) - 1; i >= 0; i-- {
 		r := rules[i]
-		// A host without a port covers the same host with one.
-		anyPort := index[hostKey{name: r.host.name}]
-		covered := r.host.port != "" && anyPort != nil && anyPort.covers(r.path)
+		pattern := parsePattern(r.path)
 
-		if patterns := index[r.host].patterns; !covered && patterns != nil {
-			if strings.Contains(r.path, "*") {
-				// A rule must not cover itself. A removed one stays out,
-				// so that one of the rules that cover each other is left.
-				patterns.remove(r.path)
-				covered = patterns.covers(parsePattern(r.path), 0)
-				if !covered {
-					patterns.add(r.path)
-				}
-			} else {
-				covered = patterns.match(r.path, 0)
+		// A host without a port covers the same host with one.
+		if anyPort := (hostKey{name: r.host.name}); r.host.port != "" && index[anyPort] != nil {
+			by, ok := r.path, false
+			if _, ok = index[anyPort].exact[r.path]; !ok && index[anyPort].patterns != nil {
+				by, ok = index[anyPort].patterns.covers(pattern, 0)
+			}
+			if ok {
+				covered[kept[r]] = kept[pruneRule{host: anyPort, path: by}]
+				continue
 			}
 		}
-		if covered {
-			removed[kept[r]] = true
+
+		patterns := index[r.host].patterns
+		if patterns == nil {
+			continue
+		}
+		isPattern := strings.Contains(r.path, "*")
+		if isPattern {
+			// A rule must not cover itself. A removed one stays out,
+			// so that one of the rules that cover each other is left.
+			patterns.remove(r.path)
+		}
+		if by, ok := patterns.covers(pattern, 0); ok {
+			covered[kept[r]] = kept[pruneRule{host: r.host, path: by}]
+		} else if isPattern {
+			patterns.add(r.path)
 		}
 	}
-	return removed
+	return covered
 }
 
-// covers reports whether a path in s matches every path that path, which can be a pattern, does.
-func (s *pathSet) covers(path string) bool {
-	if !strings.Contains(path, "*") {
-		return s.match(path)
-	}
-	return s.patterns != nil && s.patterns.covers(parsePattern(path), 0)
-}
-
-// pathPattern is a parsed path pattern.
+// pathPattern is a parsed path pattern, or a path without a '*'.
 type pathPattern struct {
 	// dirs has the segments that a '/' follows, before any "**".
 	dirs []string
@@ -111,12 +147,12 @@ func parsePattern(path string) pathPattern {
 	}
 }
 
-// covers reports whether a pattern under n matches every path that q does,
-// from the segment of q at depth. It follows match, with a segment of q that
-// can end with a '*' in place of one of a path.
+// covers returns a pattern under n that matches every path that q does, from the
+// segment of q at depth. It follows match, with a segment of q that can end
+// with a '*' in place of one of a path.
 //
 // It can miss some if q has a "**" where a pattern under n still has segments.
-func (n *pathNode) covers(q pathPattern, depth int) bool {
+func (n *pathNode) covers(q pathPattern, depth int) (pattern string, ok bool) {
 	segment, isDir := q.last, false
 	if depth < len(q.dirs) {
 		segment, isDir = q.dirs[depth], true
@@ -132,39 +168,45 @@ func (n *pathNode) covers(q pathPattern, depth int) bool {
 		if l > longest {
 			break
 		}
-		if suffixes := n.rest.m[prefix[:l]]; suffixes != nil && suffixes.match(q.end) {
-			return true
+		if suffixes := n.rest.m[prefix[:l]]; suffixes != nil {
+			if suffix, ok := suffixes.find(q.end); ok {
+				return prefix[:l] + "**" + suffix, true
+			}
 		}
 	}
 
 	if isDir {
-		if next := n.next[segment]; next != nil && next.covers(q, depth+1) {
-			return true
+		if next := n.next[segment]; next != nil {
+			if pattern, ok := next.covers(q, depth+1); ok {
+				return segment + "/" + pattern, true
+			}
 		}
 		for _, l := range n.nextPrefix.lens {
 			if l > len(prefix) {
 				break
 			}
-			if next := n.nextPrefix.m[prefix[:l]]; next != nil && next.covers(q, depth+1) {
-				return true
+			if next := n.nextPrefix.m[prefix[:l]]; next != nil {
+				if pattern, ok := next.covers(q, depth+1); ok {
+					return prefix[:l] + "*/" + pattern, true
+				}
 			}
 		}
-		return false
+		return "", false
 	}
 
 	if q.deep {
-		return false
+		return "", false
 	}
 	if _, ok := n.last[segment]; ok {
-		return true
+		return segment, true
 	}
 	for _, l := range n.lastPrefix.lens {
 		if l > longest {
 			break
 		}
 		if _, ok := n.lastPrefix.m[prefix[:l]]; ok {
-			return true
+			return prefix[:l] + "*", true
 		}
 	}
-	return false
+	return "", false
 }

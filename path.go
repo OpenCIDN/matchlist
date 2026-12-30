@@ -121,8 +121,10 @@ func (n *pathNode) match(path string, start int) bool {
 			break
 		}
 		// The suffix can overlap with what is before it: "a/**/b" matches "a/b".
-		if suffixes := n.rest.m[rest[:l]]; suffixes != nil && suffixes.match(path) {
-			return true
+		if suffixes := n.rest.m[rest[:l]]; suffixes != nil {
+			if _, ok := suffixes.find(path); ok {
+				return true
+			}
 		}
 	}
 
@@ -182,16 +184,18 @@ func (s *suffixSet) add(suffix string) {
 	s.lens = insertLen(s.lens, len(suffix))
 }
 
-func (s *suffixSet) match(path string) bool {
+// find returns the shortest item that path ends with.
+func (s *suffixSet) find(path string) (suffix string, ok bool) {
 	for _, l := range s.lens {
 		if l > len(path) {
 			break
 		}
-		if _, ok := s.m[path[len(path)-l:]]; ok {
-			return true
+		suffix = path[len(path)-l:]
+		if _, ok := s.m[suffix]; ok {
+			return suffix, true
 		}
 	}
-	return false
+	return "", false
 }
 
 func insertLen(lens []int, l int) []int {

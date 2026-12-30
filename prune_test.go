@@ -42,6 +42,27 @@ func TestPrune(t *testing.T) {
 	}
 }
 
+func TestRedundant(t *testing.T) {
+	l, err := Parse([]byte("# list\na.io/x\na.io:80/x\n\na.io/x/*\na.io/x/y\nA.io/x # c\na.io/**\nb.io/x"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	var got []string
+	for _, r := range l.Redundant() {
+		got = append(got, r.String())
+	}
+	want := []string{
+		`line 2: rule "a.io/x" is covered by "a.io/**" on line 8`,
+		`line 3: rule "a.io:80/x" is covered by "a.io/**" on line 8`,
+		`line 5: rule "a.io/x/*" is covered by "a.io/**" on line 8`,
+		`line 6: rule "a.io/x/y" is covered by "a.io/**" on line 8`,
+		`line 7: rule "A.io/x" is covered by "a.io/**" on line 8`,
+	}
+	if !slices.Equal(got, want) {
+		t.Errorf("got  %q\nwant %q", got, want)
+	}
+}
+
 // randomRule returns a rule from few parts, so that rules often cover each other.
 func randomRule(r *rand.Rand) string {
 	pick := func(s ...string) string { return s[r.IntN(len(s))] }
@@ -84,6 +105,7 @@ func TestPruneMatchesTheSame(t *testing.T) {
 		}
 		p := l.Prune()
 		pruned += len(rules) - len(p.Rules())
+		checkRedundant(t, l, p)
 		for _, name := range names {
 			if want, got := l.Match(name), p.Match(name); got != want {
 				t.Fatalf("%q pruned to %q: Match(%q) = %v, want %v", rules, p.Rules(), name, got, want)
@@ -98,6 +120,27 @@ func TestPruneMatchesTheSame(t *testing.T) {
 	}
 }
 
+// checkRedundant checks that each redundant rule of l is covered by one that is in p.
+func checkRedundant(t *testing.T, l, p *List) {
+	t.Helper()
+	redundant := l.Redundant()
+	if len(redundant) != len(l.Rules())-len(p.Rules()) {
+		t.Fatalf("%q pruned to %q, but redundant are %v", l.Rules(), p.Rules(), redundant)
+	}
+	for _, r := range redundant {
+		if l.lines[r.Line-1].rule != r.Rule || l.lines[r.ByLine-1].rule != r.By || !slices.Contains(p.Rules(), r.By) {
+			t.Fatalf("%q: wrong lines or rules in %v", l.Rules(), r)
+		}
+		pair, err := New([]string{r.By, r.Rule})
+		if err != nil {
+			t.Fatal(err)
+		}
+		if got := pair.Prune().Rules(); !slices.Equal(got, []string{r.By}) {
+			t.Fatalf("%v, but the two are pruned to %q", r, got)
+		}
+	}
+}
+
 func FuzzPrune(f *testing.F) {
 	f.Add("a.io/**\na.io/x/*\n*.a.io/x", "a.io/x/y")
 	f.Fuzz(func(t *testing.T, list, name string) {
@@ -106,6 +149,7 @@ func FuzzPrune(f *testing.F) {
 			return
 		}
 		p := l.Prune()
+		checkRedundant(t, l, p)
 		for _, name := range append(l.Rules(), name) {
 			if want, got := l.Match(name), p.Match(name); got != want {
 				t.Fatalf("%q pruned to %q: Match(%q) = %v, want %v", list, p.Rules(), name, got, want)
