@@ -1,6 +1,7 @@
 package matchlist
 
 import (
+	"fmt"
 	"math/rand/v2"
 	"slices"
 	"strings"
@@ -114,11 +115,19 @@ func FuzzPrune(f *testing.F) {
 }
 
 func BenchmarkPrune(b *testing.B) {
-	l, err := New(benchRules(50000))
-	if err != nil {
-		b.Fatal(err)
+	patterns := make([]string, 20000)
+	for i := range patterns {
+		patterns[i] = fmt.Sprintf("docker.io/org%d/*", i)
 	}
-	for b.Loop() {
-		l.Prune()
+	for name, rules := range map[string][]string{"mixed": benchRules(50000), "patterns": patterns} {
+		b.Run(name, func(b *testing.B) {
+			l, err := New(rules)
+			if err != nil {
+				b.Fatal(err)
+			}
+			for b.Loop() {
+				l.Prune()
+			}
+		})
 	}
 }

@@ -49,11 +49,45 @@ func (s *pathSet) match(path string) bool {
 }
 
 func (n *pathNode) add(pattern string) {
-	pattern, suffix, hasRest := strings.Cut(pattern, "**")
+	n, last, suffix, deep := n.find(pattern)
+	if deep {
+		suffixes := n.rest.m[last]
+		if suffixes == nil {
+			suffixes = &suffixSet{m: map[string]struct{}{}}
+			n.rest.set(last, suffixes)
+		}
+		suffixes.add(suffix)
+	} else if prefix, wild := strings.CutSuffix(last, "*"); wild {
+		n.lastPrefix.set(prefix, struct{}{})
+	} else {
+		if n.last == nil {
+			n.last = map[string]struct{}{}
+		}
+		n.last[last] = struct{}{}
+	}
+}
+
+// remove removes a pattern that was added. It leaves the lengths, which only
+// costs lookups that find nothing.
+func (n *pathNode) remove(pattern string) {
+	n, last, suffix, deep := n.find(pattern)
+	if deep {
+		delete(n.rest.m[last].m, suffix)
+	} else if prefix, wild := strings.CutSuffix(last, "*"); wild {
+		delete(n.lastPrefix.m, prefix)
+	} else {
+		delete(n.last, last)
+	}
+}
+
+// find returns the node for the last segment of the pattern, and adds it if it is new.
+// If deep, the pattern has a "**", which is between last and suffix.
+func (n *pathNode) find(pattern string) (node *pathNode, last, suffix string, deep bool) {
+	pattern, suffix, deep = strings.Cut(pattern, "**")
 	for {
 		segment, after, found := strings.Cut(pattern, "/")
 		if !found {
-			break
+			return n, pattern, suffix, deep
 		}
 		pattern = after
 		prefix, wild := strings.CutSuffix(segment, "*")
@@ -75,22 +109,6 @@ func (n *pathNode) add(pattern string) {
 			}
 		}
 		n = next
-	}
-
-	if hasRest {
-		suffixes := n.rest.m[pattern]
-		if suffixes == nil {
-			suffixes = &suffixSet{m: map[string]struct{}{}}
-			n.rest.set(pattern, suffixes)
-		}
-		suffixes.add(suffix)
-	} else if prefix, wild := strings.CutSuffix(pattern, "*"); wild {
-		n.lastPrefix.set(prefix, struct{}{})
-	} else {
-		if n.last == nil {
-			n.last = map[string]struct{}{}
-		}
-		n.last[pattern] = struct{}{}
 	}
 }
 
