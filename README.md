@@ -16,7 +16,7 @@ A host matches only itself, not its subdomains, and can't have a `*`.
 list, err := matchlist.Parse(data) // load once, reports invalid rules by line
 list.Match("docker.io/library/nginx")
 
-list.Format()         // sort and tidy, comments are kept
+list.Format()         // sort between comment lines, comments are kept
 list.Prune().Format() // also remove rules that another rule covers
 list.Redundant()      // list those rules, and what covers them
 ```
