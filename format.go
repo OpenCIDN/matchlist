@@ -18,23 +18,28 @@ func Format(data []byte) ([]byte, error) {
 
 // Format returns the list in canonical form:
 //
-//   - Consecutive rules are sorted, and repeated ones are merged unless
-//     their comments differ. Blank lines and comment lines are never moved,
-//     and rules are never moved across them.
+//   - Comment lines separate groups of rules, and stay in place. The rules of
+//     a group are sorted, without blank lines between them, and repeated ones
+//     are merged unless their comments differ.
 //   - Hosts are in lower case, as they match in any case.
 //   - Comments are kept, with a space on both sides of the '#'.
-//   - Repeated blank lines are merged, and those at the start and end removed.
+//   - Other repeated blank lines are merged, and those at the start and end removed.
 //   - Lines end with "\n".
 func (l *List) Format() []byte {
 	var out []line
 	for i := 0; i < len(l.lines); {
 		if l.lines[i].rule != "" {
-			end := i
-			for end < len(l.lines) && l.lines[end].rule != "" {
-				end++
+			// Blank lines after the last rule of the group are not a part of it.
+			var rules []line
+			for end := i; end < len(l.lines); end++ {
+				if l.lines[end].rule != "" {
+					rules = append(rules, l.lines[end])
+					i = end + 1
+				} else if l.lines[end].comment != "" {
+					break
+				}
 			}
-			out = append(out, formatRules(l.lines[i:end])...)
-			i = end
+			out = append(out, formatRules(rules)...)
 			continue
 		}
 		cur := line{comment: formatComment(l.lines[i].comment)}

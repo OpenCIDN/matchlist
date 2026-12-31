@@ -161,13 +161,14 @@ func TestFormat(t *testing.T) {
 		{"blank", "\n \n", ""},
 		{"spaces", "  a.io/x\t #c  \r\nb.io/x", "a.io/x # c\nb.io/x\n"},
 		{"comments", "#Header\n#   indented\n####\n#", "# Header\n#   indented\n####\n#\n"},
-		{"blank lines", "\n\na.io/x\n\n\n\nb.io/x\n\n", "a.io/x\n\nb.io/x\n"},
+		{"blank lines", "\n\n# one\n\n\na.io/x\n\n\n# two\n\n\n# three\nb.io/x\n\n", "# one\n\na.io/x\n\n# two\n\n# three\nb.io/x\n"},
+		{"blank lines between rules", "c.io/x\n\na.io/x # c\n \n\nb.io/x\n\na.io/x\n\n# two\n0.io/x", "a.io/x # c\nb.io/x\nc.io/x\n\n# two\n0.io/x\n"},
 		{"sort", "c.io/x # c\na.io/x-y\na.io/x # a\n", "a.io/x # a\na.io/x-y\nc.io/x # c\n"},
-		{"sort within groups", "# one\nd.io/x\nc.io/x\n# two\nb.io/x\na.io/x\n\n0.io/x",
-			"# one\nc.io/x\nd.io/x\n# two\na.io/x\nb.io/x\n\n0.io/x\n"},
+		{"sort within groups", "# one\nd.io/x\nc.io/x\n# two\nb.io/x\na.io/x",
+			"# one\nc.io/x\nd.io/x\n# two\na.io/x\nb.io/x\n"},
 		{"repeats", "a.io/x # c\na.io/x\na.io/x #c\nb.io/x\nb.io/x", "a.io/x # c\nb.io/x\n"},
 		{"host case", "Docker.IO:80/A # c\ndocker.io:80/A\ndocker.io:80/a", "docker.io:80/A # c\ndocker.io:80/a\n"},
-		{"repeats in other groups", "a.io/x\n# two\na.io/x\n\na.io/x", "a.io/x\n# two\na.io/x\n\na.io/x\n"},
+		{"repeats in other groups", "a.io/x\n# two\na.io/x", "a.io/x\n# two\na.io/x\n"},
 		{"repeats with other comments", "a.io/x # 2\na.io/x # 1", "a.io/x # 1\na.io/x # 2\n"},
 	}
 	for _, tt := range tests {
